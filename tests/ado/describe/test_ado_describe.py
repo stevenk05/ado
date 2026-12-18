@@ -67,6 +67,59 @@ def test_describe_valid_space(
     # AP: TODO: find something actually meaningful to test
 
 
+SPACE_WITHOUT_EXPERIMENTS = """
+entitySpace:
+  - identifier: mass
+    propertyDomain:
+      values: [1.0, 2.5, 5.0]
+"""
+
+SPACE_WITHOUT_ENTITY_SPACE = """
+experiments:
+  - actuatorIdentifier: custom_experiments
+    experimentIdentifier: calculate_density
+"""
+
+SPACE_WITHOUT_ENTITY_SPACE_OR_EXPERIMENTS = """
+metadata:
+  name: empty_space
+"""
+
+
+@pytest.mark.parametrize(
+    ("space_configuration", "expected_sections", "missing_sections"),
+    [
+        (SPACE_WITHOUT_EXPERIMENTS, ["Entity Space:"], ["Measurement Space:"]),
+        (SPACE_WITHOUT_ENTITY_SPACE, ["Measurement Space:"], ["Entity Space:"]),
+        (
+            SPACE_WITHOUT_ENTITY_SPACE_OR_EXPERIMENTS,
+            [],
+            ["Entity Space:", "Measurement Space:"],
+        ),
+    ],
+    ids=["no-experiments", "no-entity-space", "no-entity-space-or-experiments"],
+)
+def test_describe_space_file_with_optional_parts_missing(
+    tmp_path: pathlib.Path,
+    space_configuration: str,
+    expected_sections: list[str],
+    missing_sections: list[str],
+) -> None:
+    # Regression test for https://github.com/IBM/ado/issues/1722
+    space_file = tmp_path / "space.yaml"
+    space_file.write_text(space_configuration)
+
+    runner = CliRunner()
+    result = runner.invoke(ado, ["describe", "space", "-f", str(space_file)])
+    assert result.exit_code == 0, result.output
+    assert "Identifier:" in result.output
+    assert "Sample Store identifier:" in result.output
+    for section in expected_sections:
+        assert section in result.output
+    for section in missing_sections:
+        assert section not in result.output
+
+
 def test_describe_peptide_mineralization_experiment() -> None:
     runner = CliRunner()
     result = runner.invoke(ado, ["describe", "experiment", "peptide_mineralization"])
